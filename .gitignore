@@ -1,0 +1,10 @@
+__pycache__/
+.DS_Store
+# datasets are downloaded from Zenodo (see README)
+corpus/
+logs/
+# superseded or invalid runs
+results/*-s999.*
+results/*mpnet*
+results/*ModernBERT*
+results-gpu/*deberta*
