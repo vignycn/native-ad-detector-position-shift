@@ -27,6 +27,7 @@ Code comments are written in Chinese.
 | `decompose.py` | Recall by ad attribute, the step-by-step alignment of 2025 ads to the 2024 version, and a multi-factor regression of detection on ad attributes |
 | `overlap.py` | Checks that no query or response of one dataset's test set appears in another dataset's training or validation set |
 | `analyze.py` | Bootstrap confidence intervals and few-shot target recalibration from saved logits |
+| `ensemble.py` | Five-seed ensembles, agreement between seeds, and two-level (seed and sample) bootstrap intervals from saved logits |
 | `figures.py` | The figures of the paper |
 | `selftest.py` | Checks of the metrics against hand-computed values and an end-to-end run on synthetic data |
 | `queue-local.sh`, `queue-only.sh`, `queue-std.sh` | The run queues used for the supplementary experiments |
@@ -66,6 +67,7 @@ python compare.py                # paired comparisons, confidence intervals, hel
 python decompose.py              # recall by ad attribute, step-by-step alignment, regression (needs the datasets)
 python overlap.py                # query and response overlap between the datasets (needs the datasets)
 python analyze.py                # bootstrap intervals and few-shot recalibration
+python ensemble.py               # five-seed ensembles and two-level bootstrap intervals
 python figures.py                # writes figures/Fig1–Fig6 (Fig1 and Fig4 need the datasets)
 ```
 

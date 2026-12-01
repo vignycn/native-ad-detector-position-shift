@@ -90,6 +90,13 @@ def fig_risk_coverage():
     save(fig, "Fig2")
 
 
+def seeds_and_mean(ax, x, values, marker, line, color, label):
+    """values 为 种子 × 条件：每个种子画一个半透明的小点，各条件的均值连成线。五个种子时比误差线更直接。"""
+    for row in values:
+        ax.plot(x, row, marker=marker, linestyle="none", color=color, alpha=0.35, markersize=3, markeredgewidth=0)
+    ax.plot(x, values.mean(0), marker=marker, linestyle=line, color=color, markersize=5, label=label)
+
+
 def fig_relocation():
     conditions = ("0.0", "0.5", "1.0")
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True)
@@ -99,7 +106,7 @@ def fig_relocation():
             recall = np.array([[(a[f"{target}@{c}_logits"].argmax(1) == 1)[a[f"{target}@{c}_y"] == 1].mean() for c in conditions]
                                for a in runs(prefix, train)])
             x = np.arange(3) + (i - 1) * 0.06
-            ax.errorbar(x, recall.mean(0), yerr=recall.std(0, ddof=1), marker=marker, linestyle=line, color=color, capsize=2, markersize=5, label=name)
+            seeds_and_mean(ax, x, recall, marker, line, color, name)
         ax.set_xticks(range(3), ["start", "middle", "end"])
         ax.set(title=f"Trained on {YEAR[train]}, tested on {YEAR[target]}", xlabel="Position the ad is moved to", ylim=(0, 1))
     axes[0].set_ylabel("Ad recall")
@@ -150,7 +157,7 @@ def fig_llmad():
 
 
 def fig_shots():
-    """每个迁移方向一格：训练集加入 0、50、200、1000 条目标样本后的迁移 F1（带种子间标准差）；空心标记为只用 200 条目标样本训练 20 轮的对照。"""
+    """每个迁移方向一格：训练集加入 0、50、200、1000 条目标样本后的迁移 F1（小点为各种子，线为均值）；空心标记为只用 200 条目标样本训练 20 轮的对照。"""
     results = load_runs()
     tiers = ("base", "shot50", "shot200", "shot1000")
     fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True, gridspec_kw={"wspace": 0.08})
@@ -167,9 +174,10 @@ def fig_shots():
                 return column(r, sorted(r), target, "f1")
 
             curve, only, offset = np.array([f1(v) for v in tiers]), f1("only200+ep20"), (i - 1) * 0.06
-            ax.errorbar(x + offset, curve.mean(1), yerr=curve.std(1, ddof=1), marker=marker, linestyle=line, color=color, markersize=5, capsize=2, label=name)
-            ax.errorbar(2.32 + offset, only.mean(), yerr=only.std(ddof=1), marker=marker, linestyle="none", color=color, markerfacecolor="white",
-                        markersize=5, capsize=2, label=f"{name}, 200 target samples only")
+            seeds_and_mean(ax, x + offset, curve.T, marker, line, color, name)
+            ax.plot(np.full(len(only), 2.32 + offset), only, marker=marker, linestyle="none", color=color, alpha=0.35, markersize=3, markeredgewidth=0)
+            ax.plot(2.32 + offset, only.mean(), marker=marker, linestyle="none", color=color, markerfacecolor="white", markersize=5,
+                    label=f"{name}, 200 target samples only")
         ax.set_xticks(x, ("0", "50", "200", "1000"))
         ax.set(title=f"Trained on WGNA {YEAR[train]}, tested on {YEAR[target]}", xlabel="Labelled target samples added to the training set", ylim=(0.3, 1.0))
     axes[0].set_ylabel("F1 on the other version")
