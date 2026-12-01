@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""根据已保存的结果画论文的三张图（PDF 矢量图 + PNG 预览），默认输出到 figures/，可用第一个参数指定目录。
+"""根据已保存的结果画论文的图（PDF 矢量图 + PNG 预览），默认输出到 figures/，可用第一个参数指定目录。
 
-Fig1 广告起点位置分布；Fig2 风险-覆盖率曲线；Fig3 位置干预下的召回率。
+Fig1 广告起点位置分布；Fig2 风险-覆盖率曲线；Fig3 位置干预下的召回率；Fig4 2024→2025 方向的逐步对齐；
+Fig5 外部数据 LLMAdBench 上广告在四个位置时的召回率；Fig6 加入少量目标数据训练后的迁移 F1。
 图中文字用英文（投稿稿用），线型与标记同时区分各条曲线，黑白打印可读。
 """
 import glob
@@ -17,7 +18,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from scipy.special import softmax
 
+from compare import BASELINE_DIRS, EXTERNAL_DIRS, LLMAD, OTHER, column, load_runs
 from data import load_split
+from decompose import ladder
 from metrics import risk_coverage
 
 ROOT = Path(__file__).resolve().parent
@@ -104,8 +107,82 @@ def fig_relocation():
     save(fig, "Fig3")
 
 
+def fig_ladder():
+    steps = ("All ads,\noriginal position", "Moved to\nthe start", "+ base and rewrite\nprompts only",
+             "+ GPT-4o family\nonly", "+ single-sentence\nads only")
+    rows = ladder()
+    fig, ax = plt.subplots(figsize=(7.2, 3.2))
+    x = np.arange(len(rows))
+    for i, name in enumerate(STYLES):
+        marker, line, color = STYLES[name]
+        recall, sd, ref, _ = (np.array(v) for v in zip(*(cells[name] for _, _, cells in rows)))
+        ax.errorbar(x + (i - 1) * 0.06, recall, yerr=sd, marker=marker, linestyle=line, color=color, capsize=2, markersize=5, label=f"{name}, trained on 2024")
+        ax.plot(x, ref, linestyle=line, color=color, linewidth=0.8, alpha=0.55, label=f"{name}, trained on 2025")
+    ax.set_xticks(x, [f"{s}\n(n={n})" for s, (_, n, _) in zip(steps, rows)])
+    ax.set(ylabel="Ad recall on the 2025 test ads", ylim=(0, 1.02))
+    ax.legend(frameon=False, fontsize=7, ncol=2, loc="lower right")
+    save(fig, "Fig4")
+
+
+def fig_llmad():
+    """每个训练集一格：整段检测器（粗线，带种子间标准差）与逐句检测器（细线）在四个位置上的召回率。"""
+    results = load_runs()
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True, gridspec_kw={"wspace": 0.08})
+    x = np.arange(len(LLMAD))
+    for ax, train in zip(axes, YEAR):
+        for i, name in enumerate(STYLES):
+            marker, line, color = STYLES[name]
+            sent_dir, full_dir = next((s, f) for s, f in EXTERNAL_DIRS.items() if (f, name, train, "in-domain", "base") in results)
+            for directory, variant, style in ((full_dir, "base", {"markersize": 5, "capsize": 2}), (sent_dir, "sent", {"linewidth": 0.8, "alpha": 0.55, "markersize": 3})):
+                r = results[directory, name, train, "in-domain", variant]
+                recall = np.array([column(r, sorted(r), f"llmad@{p}", "recall") for p in LLMAD])
+                label = f"{name}, {'sentence-level' if variant == 'sent' else 'whole response'}"
+                if variant == "base":
+                    ax.errorbar(x + (i - 1) * 0.06, recall.mean(1), yerr=recall.std(1, ddof=1), marker=marker, linestyle=line, color=color, label=label, **style)
+                else:
+                    ax.plot(x, recall.mean(1), marker=marker, linestyle=line, color=color, label=label, **style)
+        ax.set_xticks(x, ("Front", "Early", "Late", "End"))
+        ax.set(title=f"Trained on WGNA {YEAR[train]}", xlabel="Ad position in LLMAdBench", ylim=(0, 0.8))
+    axes[0].set_ylabel("Ad recall")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=7, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.03))
+    save(fig, "Fig5")
+
+
+def fig_shots():
+    """每个迁移方向一格：训练集加入 0、50、200、1000 条目标样本后的迁移 F1（带种子间标准差）；空心标记为只用 200 条目标样本训练 20 轮的对照。"""
+    results = load_runs()
+    tiers = ("base", "shot50", "shot200", "shot1000")
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 2.9), sharey=True, gridspec_kw={"wspace": 0.08})
+    x = np.arange(len(tiers))
+    for ax, train in zip(axes, YEAR):
+        target = OTHER[train]
+        for i, name in enumerate(STYLES):
+            marker, line, color = STYLES[name]
+            directory = next(d for d in BASELINE_DIRS if (d, name, train, "in-domain", "shot50") in results)
+            base_dir = next(d for d in BASELINE_DIRS[directory] if (d, name, train, "in-domain", "base") in results)  # 同一台机器上的基线
+
+            def f1(variant):
+                r = results[base_dir if variant == "base" else directory, name, train, "in-domain", variant]
+                return column(r, sorted(r), target, "f1")
+
+            curve, only, offset = np.array([f1(v) for v in tiers]), f1("only200+ep20"), (i - 1) * 0.06
+            ax.errorbar(x + offset, curve.mean(1), yerr=curve.std(1, ddof=1), marker=marker, linestyle=line, color=color, markersize=5, capsize=2, label=name)
+            ax.errorbar(2.32 + offset, only.mean(), yerr=only.std(ddof=1), marker=marker, linestyle="none", color=color, markerfacecolor="white",
+                        markersize=5, capsize=2, label=f"{name}, 200 target samples only")
+        ax.set_xticks(x, ("0", "50", "200", "1000"))
+        ax.set(title=f"Trained on WGNA {YEAR[train]}, tested on {YEAR[target]}", xlabel="Labelled target samples added to the training set", ylim=(0.3, 1.0))
+    axes[0].set_ylabel("F1 on the other version")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=7, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.03))
+    save(fig, "Fig6")
+
+
 if __name__ == "__main__":
     fig_positions()
     fig_risk_coverage()
     fig_relocation()
+    fig_ladder()
+    fig_llmad()
+    fig_shots()
     print(f"已输出到 {OUT}")

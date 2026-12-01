@@ -85,8 +85,9 @@ def test_data_and_pipeline():
               and abs(rate(seen) - rate(test)) < 0.01 and abs(rate(held) - rate(test)) < 0.01)  # 广告占比保持不变
         results.append(check("留一划分", ok, f"广告占比 全集 {rate(test):.3f} / seen {rate(seen):.3f} / held_out {rate(held):.3f}"))
 
-        proc = subprocess.run([sys.executable, "run.py", "--data", str(root), "--model", "lr", "--shift", "llm", "--seed", "999"],
-                              capture_output=True, text=True, cwd=Path(__file__).parent)
+        # 结果写进临时目录，不在正式的结果目录里留文件
+        proc = subprocess.run([sys.executable, "run.py", "--data", str(root), "--model", "lr", "--shift", "llm", "--seed", "999",
+                               "--results-dir", str(root / "results")], capture_output=True, text=True, cwd=Path(__file__).parent)
         print(proc.stdout.strip() or proc.stderr.strip())
         results.append(check("逻辑回归流水线端到端", proc.returncode == 0 and "held_out" in proc.stdout, f"返回码 {proc.returncode}"))
     return all(results)

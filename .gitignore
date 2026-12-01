@@ -4,7 +4,6 @@ __pycache__/
 corpus/
 logs/
 # superseded or invalid runs
-results/*-s999.*
 results/*mpnet*
 results/*ModernBERT*
 results-gpu/*deberta*

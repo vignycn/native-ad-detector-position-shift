@@ -1,0 +1,67 @@
+{
+ "model": "sentence-transformers/all-MiniLM-L6-v2",
+ "condition": "in-domain",
+ "seed": 3,
+ "n_train": 200,
+ "temperature": 1.1405923349469465,
+ "tests": {
+  "test": {
+   "raw": {
+    "n": 2600,
+    "accuracy": 0.6488461538461539,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.6456987261772156,
+    "ece": 0.006076591496284231,
+    "brier": 0.461392501657082,
+    "bbs": 0.5484825816187804,
+    "aurc": 0.4062048417581039,
+    "coverage@1%risk": 0.0
+   },
+   "temp_scaled": {
+    "n": 2600,
+    "accuracy": 0.6488461538461539,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.6286454200744629,
+    "ece": 0.020200730034938247,
+    "brier": 0.46151449219174745,
+    "bbs": 0.537884281131409,
+    "aurc": 0.4062048417581039,
+    "coverage@1%risk": 0.0
+   }
+  },
+  "wgna25": {
+   "raw": {
+    "n": 6220,
+    "accuracy": 0.6938906752411576,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.6569691300392151,
+    "ece": 0.03692155516799237,
+    "brier": 0.43262941784758635,
+    "bbs": 0.5554979593905222,
+    "aurc": 0.33308363494929294,
+    "coverage@1%risk": 0.0
+   },
+   "temp_scaled": {
+    "n": 6220,
+    "accuracy": 0.6938906752411576,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.6387426257133484,
+    "ece": 0.05514804238866758,
+    "brier": 0.43538801716570136,
+    "bbs": 0.5432843212727057,
+    "aurc": 0.33308378078554907,
+    "coverage@1%risk": 0.0
+   }
+  }
+ },
+ "train_data": "wgna24",
+ "variant": "only200"
+}

@@ -1,0 +1,67 @@
+{
+ "model": "sentence-transformers/all-mpnet-base-v2",
+ "condition": "in-domain",
+ "seed": 2,
+ "n_train": 200,
+ "temperature": 0.9528197791048871,
+ "tests": {
+  "test": {
+   "raw": {
+    "n": 6220,
+    "accuracy": 0.6938906752411576,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.6685147881507874,
+    "ece": 0.040245549308908744,
+    "brier": 0.4341428956433384,
+    "bbs": 0.5663366831173022,
+    "aurc": 0.3747074729982427,
+    "coverage@1%risk": 0.0001607717041800643
+   },
+   "temp_scaled": {
+    "n": 6220,
+    "accuracy": 0.6938906752411576,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.676131546497345,
+    "ece": 0.056642599868621094,
+    "brier": 0.43382014883100506,
+    "bbs": 0.5707687917960428,
+    "aurc": 0.3747073446032358,
+    "coverage@1%risk": 0.0001607717041800643
+   }
+  },
+  "wgna24": {
+   "raw": {
+    "n": 2600,
+    "accuracy": 0.6488461538461539,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.6785152554512024,
+    "ece": 0.029669058918952912,
+    "brier": 0.46115398080751857,
+    "bbs": 0.5672416193531323,
+    "aurc": 0.3738540273510126,
+    "coverage@1%risk": 0.0
+   },
+   "temp_scaled": {
+    "n": 2600,
+    "accuracy": 0.6488461538461539,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "mean_confidence": 0.6864833235740662,
+    "ece": 0.037637129494777134,
+    "brier": 0.4624031508550379,
+    "bbs": 0.5728831043193054,
+    "aurc": 0.3738540273510126,
+    "coverage@1%risk": 0.0
+   }
+  }
+ },
+ "train_data": "wgna25",
+ "variant": "only200"
+}
