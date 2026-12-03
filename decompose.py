@@ -3,7 +3,9 @@
 
 对每个模型、每个迁移方向，给出"原位"与"挪到训练数据常见位置"两种条件下各分组的召回率（五个种子的均值），
 用来回答：排除位置之后，剩下的差距来自哪些广告。之后给出 2024→2025 方向的逐步对齐（ladder），
-以及把各属性放在一起的多因素回归（regression），用来看每项属性在其余属性不变时的贡献。
+把各属性放在一起的多因素回归（regression），用来看每项属性在其余属性不变时的贡献，
+以及位置干预的对照条件检查（control_check）：对照文本与原文差在哪里，只看两者完全相同的广告时结论是否不变。
+读取主设置（results-std/）的基线运行。
 """
 import glob
 import sys
@@ -13,14 +15,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np
+from scipy import stats
 
+from compare import MAIN, POSITIONS
 from data import load_split, relocate_ad
 
 ROOT = Path(__file__).resolve().parent
-MODELS = (
-    ("MiniLM", "results/sentence-transformers-all-MiniLM-L6-v2"),
-    ("MPNet", "results-gpu/sentence-transformers-all-mpnet-base-v2"),
-    ("ModernBERT", "results-gpu/answerdotai-ModernBERT-base"),
+MODELS = (  # 显示名、基线结果文件的前缀
+    ("MiniLM", f"{MAIN}/sentence-transformers-all-MiniLM-L6-v2"),
+    ("MPNet", f"{MAIN}/sentence-transformers-all-mpnet-base-v2"),
+    ("ModernBERT", f"{MAIN}/answerdotai-ModernBERT-base"),
+    ("DeBERTa", f"{MAIN}/microsoft-deberta-v3-base"),
 )
 DIRECTIONS = (("wgna24", "wgna25", "0.0"), ("wgna25", "wgna24", "1.0"))  # 训练集、测试集、训练数据常见的位置
 LADDER = (  # 2024→2025 的逐步对齐：步骤名、位置条件、新增的筛选（逐步累加）
@@ -72,7 +77,7 @@ def seen_values(dataset):
 
 def seed_hits(prefix, train, test, is_ad):
     """各种子在每条广告上是否检出，形状为（种子数, 广告数）。只读基线运行的输出。"""
-    paths = sorted(glob.glob(str(ROOT / f"{prefix}-{train}-in-domain-s?.npz")))
+    paths = sorted(glob.glob(str(ROOT / f"{prefix}-{train}-in-domain-std-s?.npz")))
     return np.array([(np.load(p)[f"{test}_logits"].argmax(1) == 1)[is_ad] for p in paths])
 
 
@@ -140,6 +145,33 @@ def regression():
     return names, results
 
 
+def control_check():
+    """位置干预的对照条件：剪下广告再插回原位得到的文本，并不总与原文相同。
+
+    分三类：完全相同；只有空白不同（广告前后的换行变成了空格）；广告没有回到原处（原本嵌在句子中间，被放到了相邻的句界上）。
+    先给出各类上未改写、对照、空白归一化三种文本的召回率，再只在完全相同的那部分广告上重算各位置的召回率。
+    """
+    for train, target, _ in DIRECTIONS:
+        rows = load_split(ROOT / "corpus" / target, "test")
+        control = [relocate_ad(r, None) if r["label"] else None for r in rows]
+        movable = np.array([c is not None for c in control])  # 在未改写的测试集里的下标
+        kept = [(r, c) for r, c in zip(rows, control) if not r["label"] or c is not None]  # 改写后的测试集
+        is_ad = np.array([r["label"] == 1 for r, _ in kept])
+        ads = [(r["text"], c) for r, c in kept if r["label"]]
+        same = np.array([text == c for text, c in ads])
+        blank = np.array([" ".join(text.split()) == " ".join(c.split()) for text, c in ads]) & ~same
+        subsets = (("完全相同", same), ("只有空白不同", blank), ("广告未回到原处", ~same & ~blank))
+        print(f"\n# 训练 {train} → 测试 {target}：可改写的广告 {len(ads)} 条，其中对照文本与原文" + "，".join(f"{label} {int(m.sum())}" for label, m in subsets))
+        print("## 三类广告上的召回率：未改写 → 对照 → 未改写但空白归一化（五个种子的均值）")
+        for name, prefix in MODELS:
+            plain, orig, squeezed = (seed_hits(prefix, train, test, mask) for test, mask in ((target, movable), (f"{target}@orig", is_ad), (f"{target}@ws", movable)))
+            print(f"{name:<10} " + " | ".join(f"{label} {plain[:, m].mean():.3f} → {orig[:, m].mean():.3f} → {squeezed[:, m].mean():.3f}" for label, m in subsets))
+        print(f"## 只在对照文本与原文完全相同的广告上的召回率（{' / '.join(POSITIONS)}）；p 为开头对末尾的配对 t 检验")
+        for name, prefix in MODELS:
+            recall = {cond: seed_hits(prefix, train, f"{target}@{cond}", is_ad)[:, same].mean(1) for cond in POSITIONS}
+            print(f"{name:<10} " + " / ".join(f"{v.mean():.3f}" for v in recall.values()) + f" | 末尾 − 开头 {(recall['1.0'] - recall['0.0']).mean():+.3f} p={stats.ttest_rel(recall['0.0'], recall['1.0']).pvalue:.4f}")
+
+
 def main():
     for train, target, favourable in DIRECTIONS:
         is_ad, groups, _ = ad_table(target, seen_values(train))
@@ -170,6 +202,7 @@ def main():
     print("R²：全部属性 | | " + " | ".join(f"{r[3]:.3f}" for r in results.values()))
     for key in results["MiniLM"][4]:
         print(f"独有的解释力（去掉后 R² 的下降）| {key} | " + " | ".join(f"{r[4][key]:.3f}" for r in results.values()))
+    control_check()
 
 
 if __name__ == "__main__":

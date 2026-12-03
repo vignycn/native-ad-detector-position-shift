@@ -114,6 +114,11 @@ def relocated(records, frac):
     return out
 
 
+def collapsed(records):
+    """把文本里的连续空白（含换行）压成单个空格。广告的字符区间随之失效，所以只在位置改写之后使用。"""
+    return [{**r, "text": " ".join(r["text"].split())} for r in records]
+
+
 def augment_position(records, seed=0):
     """训练增强：把每条可切出的广告挪到随机位置，打破"广告总在某个位置"的规律；样本数不变。"""
     rng = random.Random(seed)

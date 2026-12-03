@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""只用已保存的 logits 做三项补充分析，不需要重新训练。
+"""只用已保存的 logits 做三项补充分析，不需要重新训练。读取主设置（results-std/）的基线运行。
 
 1) 五个种子的集成：对各种子的预测概率取平均，与单个模型的平均成绩对比；另看"五个种子全部一致时才采信"的做法。
 2) 样本层面的不确定性：对随机种子和测试样本同时重抽样（两层自助法），给出迁移 F1 和位置效应（末尾 − 开头的召回率）的 95% 区间。
-3) 表 2 缺的两项：各行的 AURC，以及逻辑回归的精确率。
+3) 主结果表的补充：各个种子的迁移 F1、AURC、漏检广告上的平均可信度，以及逻辑回归的成绩。
 """
 import json
 import sys
@@ -15,11 +15,11 @@ import numpy as np
 from scipy.special import softmax
 from sklearn.metrics import roc_auc_score
 
-from compare import OTHER, column, load_runs
+from compare import MAIN, MODELS, OTHER, column, load_runs
 from metrics import summarize
 
 ROOT = Path(__file__).resolve().parent
-BASELINES = (("MiniLM", "results"), ("MPNet", "results-gpu"), ("ModernBERT", "results-gpu"))  # 表 2 所用的基线
+BASELINES = tuple((model, MAIN) for model in MODELS.values())  # 主结果表所用的基线
 BOOTSTRAPS = 2000
 SHOWN = (("F1", "f1"), ("精确", "precision"), ("召回", "recall"), ("可信度", "mean_confidence"), ("ECE", "ece"), ("覆盖率", "coverage@1%risk"), ("AURC", "aurc"))
 
@@ -92,21 +92,28 @@ def uncertainty(runs):
             print(f"  ｜末尾 − 开头 {recall_difference([start, end], y_moved):+.3f} [{lo:+.3f}, {hi:+.3f}]")
 
 
-def table_gaps(runs):
-    print("\n# 三、表 2 补充：各行的 AURC（五个种子的均值）与逻辑回归的精确率")
+def details(runs):
+    print("\n# 三、主结果表的补充：各个种子的迁移 F1、AURC（五个种子的均值）、漏检广告上模型判为无广告的平均可信度")
     for model, directory in BASELINES:
         for train in ("wgna24", "wgna25"):
-            run = runs[directory, model, train, "in-domain", "base"]
+            run, target = runs[directory, model, train, "in-domain", "base"], OTHER[train]
             seeds = sorted(run)
-            print(f"{model:<10} 训练 {train[-2:]}  同分布 AURC {column(run, seeds, 'test', 'aurc').mean():.4f}  迁移 AURC {column(run, seeds, OTHER[train], 'aurc').mean():.4f}")
+            logits, y = load(run, target)
+            missed = (logits.argmax(2) == 0) & (y == 1)
+            confidence = softmax(logits, axis=2).max(2)
+            in_dist = column(run, seeds, "test", "f1")
+            print(f"{model:<10} 训练 {train[-2:]}  迁移 F1 各种子 " + " / ".join(f"{v:.3f}" for v in column(run, seeds, target, "f1"))
+                  + f"  同分布 F1 的范围 {in_dist.min():.3f}–{in_dist.max():.3f}  同分布 AURC {column(run, seeds, 'test', 'aurc').mean():.4f}  迁移 AURC {column(run, seeds, target, 'aurc').mean():.4f}"
+                  + f"  漏检广告的平均可信度 {np.mean([c[m].mean() for c, m in zip(confidence, missed)]):.3f}")
     for train in ("wgna24", "wgna25"):
-        tests = json.load(open(ROOT / "results" / f"lr-{train}-in-domain-s0.json"))["tests"]
+        tests = json.load(open(ROOT / MAIN / f"lr-{train}-in-domain-s0.json"))["tests"]
         print(f"逻辑回归   训练 {train[-2:]}  " + "  ".join(
-            f"{label} 精确率 {tests[t]['raw']['precision']:.3f} AURC {tests[t]['raw']['aurc']:.4f}" for t, label in (("test", "同分布"), (OTHER[train], "迁移"))))
+            f"{label} 精确率 {tests[t]['raw']['precision']:.3f} AURC {tests[t]['raw']['aurc']:.4f}" for t, label in (("test", "同分布"), (OTHER[train], "迁移")))
+              + "  迁移测试各位置的召回率 " + " / ".join(f"{tests[f'{OTHER[train]}@{p}']['raw']['recall']:.3f}" for p in ("orig", "0.0", "0.25", "0.5", "0.75", "1.0")))
 
 
 if __name__ == "__main__":
     results = load_runs()
     ensembles(results)
     uncertainty(results)
-    table_gaps(results)
+    details(results)

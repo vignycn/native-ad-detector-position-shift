@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""汇总 results/ 下所有"同分布 + 跨数据集"实验：按模型与训练集分组，对随机种子取均值 ± 标准差。"""
+"""汇总一个结果目录下所有"同分布 + 跨数据集"实验：按模型、训练集与训练方式分组，对随机种子取均值 ± 标准差。
+
+默认读取主设置的 results-std/；原设置的结果在 results/、results-gpu/、results-5090/，把目录名作为第一个参数。
+"""
 import glob
 import json
 import statistics
@@ -7,7 +10,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-METRICS = ("f1", "recall", "accuracy", "mean_confidence", "ece", "aurc", "coverage@1%risk")
+METRICS = ("f1", "precision", "recall", "accuracy", "mean_confidence", "ece", "aurc", "coverage@1%risk")
 
 
 def fmt(values):
@@ -19,7 +22,7 @@ def fmt(values):
 def main():
     groups = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))  # (模型, 训练集) → 测试集 → 指标 → [各种子的值]
     seeds = defaultdict(set)
-    results_dir = sys.argv[1] if len(sys.argv) > 1 else "results"  # 服务器结果在 results-gpu
+    results_dir = sys.argv[1] if len(sys.argv) > 1 else "results-std"
     for path in glob.glob(str(Path(__file__).parent / results_dir / "*in-domain*.json")):
         r = json.load(open(path))
         key = (r["model"].split("/")[-1], r.get("train_data", "wgna25"), r.get("variant", "base"))
